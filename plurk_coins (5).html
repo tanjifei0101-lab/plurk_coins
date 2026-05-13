@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>噗幣帳本</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #0f0e17;
+    --surface: #1a1828;
+    --surface2: #231f35;
+    --border: #2e2a45;
+    --accent: #ff6b6b;
+    --accent2: #4ecdc4;
+    --accent3: #ffe66d;
+    --income: #4ecdc4;
+    --expense: #ff6b6b;
+    --fee: #a78bfa;
+    --text: #fffffe;
+    --text2: #a7a4c0;
+    --text3: #6b6884;
+    --radius: 12px;
+    --mono: 'Space Mono', monospace;
+    --sans: 'Noto Sans TC', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 0 0 60px;
+  }
+
+  /* ── Header ── */
+  header {
+    background: linear-gradient(135deg, #1a1828 0%, #231f35 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 24px 32px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  header .logo {
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -1px;
+    background: linear-gradient(135deg, var(--accent2), var(--accent3));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  header .sub {
+    color: var(--text3);
+    font-size: 13px;
+    margin-top: 2px;
+  }
+
+  .container { max-width: 1100px; margin: 0 auto; padding: 32px 24px; }
+
+  /* ── Input Area ── */
+  .input-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 28px;
+  }
+  .section-label {
+    font-size: 11px;
+    font-family: var(--mono);
+    letter-spacing: 2px;
+    color: var(--text3);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+  textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.7;
+    padding: 16px;
+    resize: vertical;
+    min-height: 180px;
+    transition: border-color .2s;
+    outline: none;
+  }
+  textarea:focus { border-color: var(--accent2); }
+  textarea::placeholder { color: var(--text3); }
+
+  .btn-row { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+
+  button {
+    cursor: pointer;
+    border: none;
+    border-radius: 8px;
+    font-family: var(--sans);
+    font-size: 14px;
+    font-weight: 500;
+    padding: 10px 22px;
+    transition: all .15s;
+  }
+  .btn-primary {
+    background: var(--accent2);
+    color: #0f0e17;
+  }
+  .btn-primary:hover { background: #5fe0d7; transform: translateY(-1px); }
+
+  .btn-secondary {
+    background: var(--surface2);
+    color: var(--text2);
+    border: 1px solid var(--border);
+  }
+  .btn-secondary:hover { background: var(--border); color: var(--text); }
+
+  .btn-export {
+    background: transparent;
+    border: 1px solid var(--accent3);
+    color: var(--accent3);
+    font-size: 13px;
+    padding: 8px 18px;
+  }
+  .btn-export:hover { background: var(--accent3); color: var(--bg); }
+
+  /* ── Stats Bar ── */
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+    margin-bottom: 28px;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+  }
+  .stat-card.income::before { background: var(--income); }
+  .stat-card.expense::before { background: var(--expense); }
+
+  .stat-label {
+    font-size: 11px;
+    font-family: var(--mono);
+    letter-spacing: 1.5px;
+    color: var(--text3);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .stat-row { display: flex; align-items: baseline; gap: 16px; }
+  .stat-main {
+    font-family: var(--mono);
+    font-size: 26px;
+    font-weight: 700;
+  }
+  .stat-card.income .stat-main { color: var(--income); }
+  .stat-card.expense .stat-main { color: var(--expense); }
+  .stat-sub { font-size: 12px; color: var(--text3); }
+  .stat-sub span { color: var(--text2); font-family: var(--mono); }
+
+  /* ── Table Section ── */
+  .table-section { margin-bottom: 28px; }
+  .table-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .table-title {
+    font-size: 15px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 20px;
+    font-weight: 700;
+  }
+  .badge-income { background: rgba(78,205,196,.15); color: var(--income); }
+  .badge-expense { background: rgba(255,107,107,.15); color: var(--expense); }
+  .badge-fee { background: rgba(167,139,250,.15); color: var(--fee); }
+  .badge-count { background: var(--surface2); color: var(--text3); font-size: 10px; }
+
+  .table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .table-scroll {
+    max-height: 320px;
+    overflow-y: auto;
+    overflow-x: auto;
+  }
+  .table-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+  .table-scroll::-webkit-scrollbar-track { background: var(--surface); }
+  .table-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  .table-scroll::-webkit-scrollbar-thumb:hover { background: var(--text3); }
+
+  table { width: 100%; border-collapse: collapse; }
+  thead tr {
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  th {
+    padding: 12px 16px;
+    text-align: left;
+    font-size: 11px;
+    font-family: var(--mono);
+    letter-spacing: 1.5px;
+    color: var(--text3);
+    text-transform: uppercase;
+    font-weight: 400;
+  }
+  td {
+    padding: 11px 16px;
+    font-size: 13px;
+    border-bottom: 1px solid rgba(46,42,69,.5);
+    color: var(--text2);
+    vertical-align: middle;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,.02); }
+
+  td.date { font-family: var(--mono); font-size: 12px; color: var(--text3); white-space: nowrap; }
+  td.amount { font-family: var(--mono); font-weight: 700; white-space: nowrap; }
+  td.amount.pos { color: var(--income); }
+  td.amount.neg { color: var(--expense); }
+  td.amount.fee-color { color: var(--fee); }
+  td.balance { font-family: var(--mono); font-size: 12px; color: var(--text3); }
+  td.memo { font-size: 12px; color: var(--text3); }
+
+  .empty-row td {
+    text-align: center;
+    padding: 40px;
+    color: var(--text3);
+    font-size: 13px;
+    font-family: var(--mono);
+  }
+
+  /* ── Filter row ── */
+  .filter-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .filter-row label {
+    font-size: 12px;
+    color: var(--text3);
+    white-space: nowrap;
+  }
+  select, input[type="month"] {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text2);
+    font-size: 12px;
+    padding: 6px 10px;
+    outline: none;
+    font-family: var(--sans);
+  }
+  select:focus, input[type="month"]:focus { border-color: var(--accent2); }
+
+  /* scrollable table */
+  .table-scroll { overflow-x: auto; }
+
+  /* toast */
+  #toast {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    background: var(--surface2);
+    border: 1px solid var(--accent2);
+    color: var(--accent2);
+    font-size: 13px;
+    padding: 12px 20px;
+    border-radius: 8px;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: all .3s;
+    z-index: 999;
+    pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">噗幣帳本</div>
+    <div class="sub">Plurk Coins Tracker</div>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- Input -->
+  <div class="input-section">
+    <div class="section-label">貼上原始資料</div>
+    <textarea id="rawInput" placeholder="把從噗浪複製的資料貼在這裡…
+
+格式範例：
+2026-05-12
++5
+39
+類型
+來自 ಠ_ಠ 匿名
+備註
+lychee
+
+2026-05-12
+-5
+34
+類型
+送給 ಠ_ಠ 匿名
+備註
+uranus"></textarea>
+    <div class="btn-row">
+      <button class="btn-primary" onclick="parseData()">🔍 解析資料</button>
+      <button class="btn-secondary" onclick="clearAll()">✕ 清除</button>
+      <button class="btn-export" onclick="exportCSV()">⬇ 匯出 Excel（3 工作表）</button>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-bar">
+    <div class="stat-card income">
+      <div class="stat-label">收入</div>
+      <div class="stat-row">
+        <div class="stat-main" id="statMonthIncome">+0</div>
+      </div>
+      <div class="stat-sub">本月 &nbsp;|&nbsp; 本年 <span id="statYearIncome">+0</span></div>
+    </div>
+    <div class="stat-card expense">
+      <div class="stat-label">支出（不含月費）</div>
+      <div class="stat-row">
+        <div class="stat-main" id="statMonthExpense">-0</div>
+      </div>
+      <div class="stat-sub">本月 &nbsp;|&nbsp; 本年 <span id="statYearExpense">-0</span></div>
+    </div>
+  </div>
+
+  <!-- Filter -->
+  <div class="filter-row" style="margin-bottom:16px">
+    <label>篩選月份：</label>
+    <input type="month" id="filterMonth" onchange="renderTables()">
+    <button class="btn-secondary" style="padding:6px 14px;font-size:12px" onclick="document.getElementById('filterMonth').value='';renderTables()">全部</button>
+  </div>
+
+  <!-- Income Table -->
+  <div class="table-section">
+    <div class="table-header">
+      <div class="table-title">
+        <span class="badge badge-income">＋</span> 噗幣收入
+        <span class="badge badge-count" id="incomeCount">0 筆</span>
+      </div>
+      <div style="font-family:var(--mono);font-size:13px;color:var(--income)" id="incomeTotal">+0</div>
+    </div>
+    <div class="table-wrap table-scroll">
+      <table id="incomeTable">
+        <thead><tr>
+          <th>日期</th><th>噗幣</th><th>餘額</th><th>來源</th><th>備註</th>
+        </tr></thead>
+        <tbody id="incomeTbody">
+          <tr class="empty-row"><td colspan="5">尚無資料</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Expense Table -->
+  <div class="table-section">
+    <div class="table-header">
+      <div class="table-title">
+        <span class="badge badge-expense">－</span> 噗幣支出
+        <span class="badge badge-count" id="expenseCount">0 筆</span>
+      </div>
+      <div style="font-family:var(--mono);font-size:13px;color:var(--expense)" id="expenseTotal">-0</div>
+    </div>
+    <div class="table-wrap table-scroll">
+      <table id="expenseTable">
+        <thead><tr>
+          <th>日期</th><th>噗幣</th><th>餘額</th><th>對象</th><th>備註</th>
+        </tr></thead>
+        <tbody id="expenseTbody">
+          <tr class="empty-row"><td colspan="5">尚無資料</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Fee Table -->
+  <div class="table-section">
+    <div class="table-header">
+      <div class="table-title">
+        <span class="badge badge-fee">月</span> 付費服務月費扣抵
+        <span class="badge badge-count" id="feeCount">0 筆</span>
+      </div>
+      <div style="font-family:var(--mono);font-size:13px;color:var(--fee)" id="feeTotal">0</div>
+    </div>
+    <div class="table-wrap table-scroll">
+      <table id="feeTable">
+        <thead><tr>
+          <th>日期</th><th>噗幣</th><th>餘額</th><th>類型</th><th>備註</th>
+        </tr></thead>
+        <tbody id="feeTbody">
+          <tr class="empty-row"><td colspan="5">尚無資料</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<div id="toast">✓ 已複製到剪貼簿</div>
+
+<script>
+let allRecords = [];
+
+function parseData() {
+  const raw = document.getElementById('rawInput').value.trim();
+  if (!raw) return;
+
+  // 自動偵測格式：若有包含 tab 的行且第一欄是日期，視為電腦版 tab 格式
+  const isTabFormat = raw.split('\n').some(l => {
+    const parts = l.split('\t');
+    return parts.length >= 3 && /^\d{4}-\d{2}-\d{2}$/.test(parts[0].trim());
+  });
+
+  const records = isTabFormat ? parseTabFormat(raw) : parseMultilineFormat(raw);
+
+  allRecords = records;
+  renderTables();
+  showToast(`解析完成，共 ${records.length} 筆（${isTabFormat ? '電腦版' : '手機版'}格式）`);
+}
+
+// ── 電腦版：tab 分隔單行，欄位順序：日期\t噗幣\t類型\t備註\t餘額
+function parseTabFormat(raw) {
+  const records = [];
+  const lines = raw.split('\n');
+  for (const line of lines) {
+    if (line.trim() === '') continue;
+    const parts = line.split('\t').map(s => s.trim());
+    // 第一欄必須是日期
+    if (!parts[0].match(/^\d{4}-\d{2}-\d{2}$/)) continue;
+    const date    = parts[0];
+    const amount  = parseInt(parts[1]) || 0;
+    const typeVal = parts[2] || '';
+    const memo    = parts[3] || '';
+    const balance = parts[4] !== undefined && parts[4] !== '' ? parseInt(parts[4]) : null;
+    records.push({ date, amount, balance, type: typeVal, memo });
+  }
+  return records;
+}
+
+// ── 手機版：多行格式（原有邏輯）
+function parseMultilineFormat(raw) {
+  const lines = raw.split('\n').map(l => l.trimEnd());
+  const records = [];
+  let i = 0;
+
+  const isBlank = (s) => s.trim() === '';
+  const skipBlanks = () => { while (i < lines.length && isBlank(lines[i])) i++; };
+
+  while (i < lines.length) {
+    skipBlanks();
+    if (i >= lines.length) break;
+
+    const dateMatch = lines[i].trim().match(/^(\d{4}-\d{2}-\d{2})$/);
+    if (!dateMatch) { i++; continue; }
+    const date = dateMatch[1];
+    i++;
+
+    skipBlanks();
+    if (i >= lines.length) break;
+    const amountMatch = lines[i].trim().match(/^([+-]?\d+)$/);
+    if (!amountMatch) { i++; continue; }
+    const amount = parseInt(amountMatch[1]);
+    i++;
+
+    skipBlanks();
+    if (i >= lines.length) break;
+    const balanceMatch = lines[i].trim().match(/^(\d+)$/);
+    let balance = null;
+    if (balanceMatch) { balance = parseInt(balanceMatch[1]); i++; }
+
+    skipBlanks();
+    if (i < lines.length && lines[i].trim() === '類型') i++;
+
+    skipBlanks();
+    let typeVal = '';
+    if (i < lines.length && lines[i].trim() !== '備註' && !isBlank(lines[i])) {
+      typeVal = lines[i].trim(); i++;
+    }
+
+    skipBlanks();
+    if (i < lines.length && lines[i].trim() === '備註') i++;
+
+    let memo = '';
+    skipBlanks();
+    if (i < lines.length && !lines[i].trim().match(/^\d{4}-\d{2}-\d{2}$/) && !isBlank(lines[i])) {
+      memo = lines[i].trim(); i++;
+    }
+
+    records.push({ date, amount, balance, type: typeVal, memo });
+  }
+  return records;
+}
+
+function getFilterMonth() {
+  return document.getElementById('filterMonth').value; // 'YYYY-MM' or ''
+}
+
+function matchMonth(record, ym) {
+  if (!ym) return true;
+  return record.date.startsWith(ym);
+}
+
+function isFee(record) {
+  return record.type === '付費服務月費扣抵';
+}
+
+function renderTables() {
+  const ym = getFilterMonth();
+  const now = new Date();
+  const thisYear = now.getFullYear().toString();
+  const thisMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+
+  const filtered = allRecords.filter(r => matchMonth(r, ym));
+
+  const incomeRows = filtered.filter(r => r.amount > 0 && !isFee(r));
+  const expenseRows = filtered.filter(r => r.amount < 0 && !isFee(r));
+  const feeRows = filtered.filter(r => isFee(r));
+
+  // Stats (always on full data, filtered by this month / this year)
+  const monthIncome = allRecords.filter(r => r.amount > 0 && !isFee(r) && r.date.startsWith(thisMonth))
+    .reduce((s,r) => s + r.amount, 0);
+  const yearIncome = allRecords.filter(r => r.amount > 0 && !isFee(r) && r.date.startsWith(thisYear))
+    .reduce((s,r) => s + r.amount, 0);
+  const monthExpense = allRecords.filter(r => r.amount < 0 && !isFee(r) && r.date.startsWith(thisMonth))
+    .reduce((s,r) => s + r.amount, 0);
+  const yearExpense = allRecords.filter(r => r.amount < 0 && !isFee(r) && r.date.startsWith(thisYear))
+    .reduce((s,r) => s + r.amount, 0);
+
+  document.getElementById('statMonthIncome').textContent = fmt(monthIncome, true);
+  document.getElementById('statYearIncome').textContent = fmt(yearIncome, true);
+  document.getElementById('statMonthExpense').textContent = fmt(monthExpense, false);
+  document.getElementById('statYearExpense').textContent = fmt(yearExpense, false);
+
+  fillTable('incomeTbody', incomeRows, 'income');
+  fillTable('expenseTbody', expenseRows, 'expense');
+  fillTable('feeTbody', feeRows, 'fee');
+
+  document.getElementById('incomeCount').textContent = incomeRows.length + ' 筆';
+  document.getElementById('expenseCount').textContent = expenseRows.length + ' 筆';
+  document.getElementById('feeCount').textContent = feeRows.length + ' 筆';
+
+  const incSum = incomeRows.reduce((s,r) => s + r.amount, 0);
+  const expSum = expenseRows.reduce((s,r) => s + r.amount, 0);
+  const feeSum = feeRows.reduce((s,r) => s + r.amount, 0);
+  document.getElementById('incomeTotal').textContent = fmt(incSum, true);
+  document.getElementById('expenseTotal').textContent = fmt(expSum, false);
+  document.getElementById('feeTotal').textContent = (feeSum >= 0 ? '+' : '') + feeSum;
+}
+
+function fmt(n, isIncome) {
+  if (isIncome) return (n >= 0 ? '+' : '') + n;
+  return (n > 0 ? '+' : '') + n;
+}
+
+function fillTable(tbodyId, rows, kind) {
+  const tbody = document.getElementById(tbodyId);
+  if (rows.length === 0) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="5">暫無資料</td></tr>';
+    return;
+  }
+  const amtClass = kind === 'income' ? 'pos' : kind === 'expense' ? 'neg' : 'fee-color';
+  tbody.innerHTML = rows.map(r => `
+    <tr>
+      <td class="date">${r.date}</td>
+      <td class="amount ${amtClass}">${r.amount > 0 ? '+' : ''}${r.amount}</td>
+      <td class="balance">${r.balance !== null ? r.balance : '-'}</td>
+      <td>${escHtml(r.type)}</td>
+      <td class="memo">${escHtml(r.memo)}</td>
+    </tr>
+  `).join('');
+}
+
+function escHtml(s) {
+  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function clearAll() {
+  document.getElementById('rawInput').value = '';
+  allRecords = [];
+  renderTables();
+}
+
+function exportCSV() {
+  if (allRecords.length === 0) { showToast('沒有資料可匯出', true); return; }
+
+  const expenseRows = allRecords.filter(r => r.amount < 0 && !isFee(r));
+  const incomeRows  = allRecords.filter(r => r.amount > 0 && !isFee(r));
+  const feeRows     = allRecords.filter(r => isFee(r));
+
+  const header = ['日期', '噗幣', '餘額', '類型', '備註'];
+  const toAoA = (rows) => [
+    header,
+    ...rows.map(r => [r.date, r.amount, r.balance ?? '', r.type, r.memo])
+  ];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(toAoA(expenseRows)), '支出');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(toAoA(incomeRows)),  '收入');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(toAoA(feeRows)),     '月費抵扣');
+
+  XLSX.writeFile(wb, `噗幣帳本_${new Date().toISOString().slice(0,10)}.xlsx`);
+  showToast('Excel 已匯出（3 個工作表）');
+}
+
+let toastTimer;
+function showToast(msg, err) {
+  const t = document.getElementById('toast');
+  t.textContent = (err ? '⚠ ' : '✓ ') + msg;
+  t.style.borderColor = err ? 'var(--expense)' : 'var(--accent2)';
+  t.style.color = err ? 'var(--expense)' : 'var(--accent2)';
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// init
+renderTables();
+</script>
+</body>
+</html>
